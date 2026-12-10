@@ -1,55 +1,49 @@
 # ChemE Academy
 
-A mobile-first React + TypeScript portal for Diploma Chemical Engineering learning and career preparation. The UI contains Student, Tutor, and Owner-oriented views, a course catalogue, lesson library, live-class schedule, announcements, and account forms.
+An installable, mobile-first academy for diploma chemical engineering students. The pilot keeps the existing React/TypeScript app, Vercel functions and Neon Auth/Postgres integration. It does not accept payments.
 
-## Build and run
+## Run and test
 
-```bash
-npm install
-npm run dev
-npm run build
-```
+Use Node 22.18+ (Node 24 is supported).
 
-The GitHub Actions workflow checks the build on pushes and pull requests. The frontend uses Vite and can be hosted on Vercel.
+    npm ci
+    npm test
+    npm run build
+    npm run dev
 
-## Install ChemE Academy
+A build without academy authentication settings operates as a clearly labelled preview. It cannot sign students in or show protected material. The integration test uses real PostgreSQL queries in an isolated in-memory database, signed test sessions, and 100 simultaneous authenticated lesson requests. That does not establish production capacity.
 
-The website can be installed from a supported browser as an app on Android, iPhone, and desktop. Open the live site over HTTPS and use the **Install** button or your browser's install option. On iPhone, open the site in Safari, tap **Share**, then choose **Add to Home Screen**.
+## Install from your pilot link
 
-The installed app uses the same online Neon sign-in and account data as the website. It caches the app shell only; account and owner API responses are never stored for offline use.
+1. Open the HTTPS pilot link supplied by the academy owner. You can use the site without installing it.
+2. On Android or desktop, use **Install** in the site header or the browser’s **Install app / Add to Home screen** menu. On iPhone, open the link in Safari, tap **Share**, then **Add to Home Screen**.
+3. Create an account, verify your email, then sign in. The owner must approve the account before lessons and class links become available. Some courses require separate approval.
+4. After installation, the academy opens from the home screen. Sign-in, class links and lessons need an internet connection. Only static fallback files are cached; no account data, course links or reset URLs are stored for offline use.
 
-## Current implementation status
+## Deploy the pilot without touching production
 
-The account portal uses Neon Auth for sign-in and Neon Postgres for server-side profiles. On first request, the API idempotently creates or updates the tables needed by the account-review workflow. Every signed-in account gets the regular learning workspace immediately; the configured owner can approve or decline requests for additional teaching tools. The course, lesson, class, announcement, and enrolment workflows are still an evolving LMS foundation, so validate those specific write paths before relying on them operationally.
+1. Use the pilot branch of this same GitHub repository with a separate Vercel Preview deployment and dedicated Neon pilot database/Auth endpoint. Do not give Preview the production connection string. The owner login must be a verified pilot account.
+2. Configure these Vercel Preview variables using the pilot values. See .env.example for local names.
+   - **VITE_NEON_AUTH_URL**: browser-facing Neon Auth URL. Use no secrets.
+   - **NEON_AUTH_URL**: identical URL, on the server. It determines the signing keys for sessions.
+   - **NEON_AUTH_ISSUER**, **NEON_AUTH_AUDIENCE**: optional; set these to the exact configured claims when enabled by the provider. Do not guess claim values.
+   - **DATABASE_URL**: pilot Neon Postgres connection string. Server only.
+   - **OWNER_EMAIL**: the verified pilot owner account. Server only.
+3. Add the pilot HTTPS origin to Neon Auth’s trusted origins for sign-in and password resets. Use a stable branch URL/domain. Ensure students can reach the login page without needing Vercel team membership. The public shell and course catalogue must not contain confidential information. Protection of class, video and resource links is enforced by academy roles; private hosting or video-provider permissions still need to be set separately.
+4. Check /api/health, then run the release checks below. Never share a Vercel protection-bypass token with students. An inaccessible Preview link is not a student install link.
+5. Share the link with a small trial group first. If the first group passes, onboard the rest in batches up to the planned 100. Restrict the meeting or video provider to intended students when possible; an approved learner can otherwise copy an external link. Check the provider’s class attendance limit separately.
 
-## Account registration and owner access
+## Owner workflow
 
-- Configure `OWNER_EMAIL` as a server-side Vercel environment variable with the exact email address that should own the academy. The matching account is provisioned as the owner on sign-in; do not let public registration choose or change this value.
-- Configure `DATABASE_URL` as a server-side Neon connection string. Never use a `VITE_` prefix for either variable.
-- New registrations appear in the private account review list from Neon Auth, including before the user signs in for the first time. First sign-in creates a persistent profile automatically. Every signed-in account immediately gets the normal learning experience. The notification bell shows the number awaiting review. The owner can approve or decline requests for additional learning/teaching tools; internal access values are not shown as account modes in the interface.
-- Only the configured owner email can access `/api/owner`. Other accounts can be approved as students or tutors; the owner role cannot be granted through the public approval action.
+- Sign in with the configured, verified owner account. Open **Accounts & access** to approve student accounts (or pause access), and **Course requests** for courses that need separate approval.
+- Use **Content management** to create courses, recorded lessons, class schedules and announcements. A course, lesson or notice starts as a draft. A live class is published immediately when saved. Review titles and links before publishing.
+- **Free** courses are visible to approved academy students; **course approval required** courses need a reviewed request. Courses marked **paid** are not available to students in this pilot. The app never treats a registration, access approval or enrolment request as payment.
+- Provide captions and a transcript or equivalent resource with videos. Use descriptive resource titles. Staff should verify accessibility of linked documents and classroom tools as well as this app.
 
-## Backend and security
+## Release checks
 
-- `DATABASE_URL` is server-side only and points to the Neon PostgreSQL database.
-- `OWNER_EMAIL` is server-side only and is compared against the authenticated email on the server. A matching account is provisioned as the owner on sign-in.
-- The API initializes the account and content tables idempotently when first used. Keep the database user scoped to the ChemE Academy database.
-- Never expose database credentials with a `VITE_` prefix or allow public registration requests to grant owner access.
-
-The repository also contains legacy Supabase scaffolding; it is not the database connection used by the current account-review API.
-
-## Course access and payments
-
-Course fees remain enquiry-only. Payment processing is intentionally not configured. An approval state or enrolment request is not proof of payment, and protected content must not be exposed before access rules are fully implemented and tested.
-
-## Before launch
-
-- Install dependencies and ensure `npm run build` passes.
-- Apply and review the migration only on a dedicated ChemE Academy Supabase project if Supabase is selected.
-- Test RLS with student, tutor, and owner accounts, including direct API requests.
-- Finish persistent CRUD for courses, lessons, classes, announcements and enrolments.
-- Ensure unapproved students cannot access course material and tutors cannot change owner settings.
-- Configure authentication redirect URLs, backups, privacy terms, retention controls and protected video storage.
-- Add server-side validation, rate limiting and accessibility/error/loading checks.
-
-No production backend credentials are committed in this repository.
+- Open the pilot URL on a real Android device, iPhone (Safari), and desktop; install and reopen it, verify update behaviour, and confirm the offline retry page.
+- With synthetic pilot accounts, confirm email verification, password reset, pending access, approval, suspended access, approved student course requests, staff/owner separation and correct audience visibility. Verify a student cannot see another account’s requests or a paid course link. Check an upcoming class and one already in progress.
+- Validate account registration and attendance rights with the roster. Do not load real student data into a test database. Set an appropriate privacy notice, retention policy, backups, support contact, and approval process before sending the link.
+- Test the staging plan and database quota for expected activity. Run a representative 100-user rehearsal only on a controlled pilot environment with synthetic accounts, and record error rate/latency and host/provider limits. Local results do not certify Vercel, Neon, live classroom or video capacity.
+- Roll back via Vercel to the previous pilot deployment if needed. Do not promote the pilot branch into production without reviewing configuration and access changes.

@@ -21,7 +21,7 @@ export default async function handler(req: any, res: any) {
   }
 
   const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
+  if (!databaseUrl || !process.env.NEON_AUTH_URL) {
     return res.status(503).json({ ok: false, error: 'Database not configured' });
   }
 

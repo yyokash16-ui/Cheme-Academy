@@ -1,8 +1,14 @@
 import { createAuthClient } from '@neondatabase/auth';
 import { BetterAuthReactAdapter } from '@neondatabase/auth/react/adapters';
 
-// Neon Auth client. The package is beta, so keep the provider boundary isolated.
-export const neonAuth: any = createAuthClient(
-  'https://ep-ancient-dawn-a17owzjq.neonauth.ap-southeast-1.aws.neon.tech/neondb/auth',
+export const neonAuthUrl = (import.meta.env.VITE_NEON_AUTH_URL || '').trim().replace(/\/$/, '');
+const unavailable = async () => ({ error: { message: 'Sign-in is not configured for this build. Ask the academy owner for the pilot link.' } });
+// Never have a preview or developer build silently contact the live auth tenant.
+export const neonAuth: any = neonAuthUrl ? createAuthClient(
+  neonAuthUrl,
   { adapter: BetterAuthReactAdapter() }
-);
+) : {
+  useSession: () => ({ data: null, isPending: false }),
+  signUp: { email: unavailable }, signIn: { email: unavailable },
+  resetPassword: unavailable, getJWTToken: async () => null, signOut: unavailable
+};

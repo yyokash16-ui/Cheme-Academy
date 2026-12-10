@@ -1,10 +1,7 @@
 import { ensureAcademySchema } from './_lib/schema.ts';
 import { isConfiguredOwnerEmail, resolveAccountRole } from './_lib/account-access.ts';
 import { neon } from '@neondatabase/serverless';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-
-const authBase = 'https://ep-ancient-dawn-a17owzjq.neonauth.ap-southeast-1.aws.neon.tech/neondb/auth';
-const jwks = createRemoteJWKSet(new URL(authBase + '/.well-known/jwks.json'));
+import { getBearerToken, verifyAcademySubject } from './_lib/learning-access.ts';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
@@ -14,21 +11,16 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  const header = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const token = getBearerToken(req);
   const databaseUrl = process.env.DATABASE_URL;
   if (!token) return res.status(401).json({ ok: false, error: 'Sign in required' });
   if (!databaseUrl) return res.status(503).json({ ok: false, error: 'Database not configured' });
 
-  let payload: any;
-  try {
-    ({ payload } = await jwtVerify(token, jwks));
-  } catch {
-    return res.status(401).json({ ok: false, error: 'Invalid session' });
-  }
+  const subject = await verifyAcademySubject(token);
+  if (!subject) return res.status(401).json({ ok: false, error: 'Invalid session' });
 
   try {
-    const id = typeof payload.sub === 'string' ? payload.sub : '';
+    const id = subject;
     if (!id) return res.status(401).json({ ok: false, error: 'Invalid identity token' });
 
     const sql = neon(databaseUrl);
@@ -51,7 +43,7 @@ export default async function handler(req: any, res: any) {
     const emailVerified = identities[0].email_verified === true;
     const displayName = typeof identities[0].name === 'string'
       ? identities[0].name.trim()
-      : (typeof payload.name === 'string' ? payload.name.trim() : '');
+      : '';
     const configuredOwnerEmail = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
     const hasOwnerAccess = emailVerified && isConfiguredOwnerEmail(email, configuredOwnerEmail);
     // Keep an existing owner's profile ID stable so academy content ownership links
@@ -111,10 +103,10 @@ export default async function handler(req: any, res: any) {
         email: profile.email,
         name: profile.display_name,
         role,
-        // Every authenticated account receives the standard learning experience.
         // The database status is kept separately for the owner's review queue.
-        approved: true,
-        reviewPending: !hasOwnerAccess && profile.approval_status === 'pending'
+        approved: emailVerified && profile.approval_status === 'approved',
+        reviewPending: !hasOwnerAccess && profile.approval_status === 'pending',
+        emailVerified, status: profile.approval_status
       }
     });
   } catch (error) {

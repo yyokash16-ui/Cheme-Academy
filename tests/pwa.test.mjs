@@ -40,3 +40,29 @@ test('the service worker never intercepts account or owner API responses', () =>
     assert.equal(intercepted, false, `${path} must remain network-only`);
   }
 });
+
+test('offline navigation returns a static retry page and never stores signed-in HTML', async () => {
+  const handlers = new Map();
+  const cached = [];
+  const shell = {
+    match: async name => name === '/offline.html' ? new Response('Offline fallback') : undefined,
+    put: async (...entry) => { cached.push(entry); }
+  };
+  let offline = false;
+  vm.runInNewContext(serviceWorker, {
+    self: { location: { origin: 'https://academy.example' }, addEventListener: (event, handler) => handlers.set(event, handler) },
+    caches: { open: async () => shell },
+    fetch: async () => { if (offline) throw Error('No connection'); return new Response('Online'); },
+    URL, Response
+  });
+  const request = { method: 'GET', url: 'https://academy.example/?token=test-only', mode: 'navigate', destination: 'document' };
+  async function navigate() {
+    let result;
+    handlers.get('fetch')({request,respondWith: promise => {result=promise;}});
+    return (await result).text();
+  }
+  assert.equal(await navigate(), 'Online');
+  offline=true;
+  assert.equal(await navigate(), 'Offline fallback');
+  assert.deepEqual(cached,[]);
+});

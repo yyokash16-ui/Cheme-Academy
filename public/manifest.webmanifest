@@ -8,7 +8,6 @@
   "display": "standalone",
   "background_color": "#071426",
   "theme_color": "#071426",
-  "orientation": "portrait-primary",
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -28,5 +27,8 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "categories": [
+    "education"
   ]
 }
